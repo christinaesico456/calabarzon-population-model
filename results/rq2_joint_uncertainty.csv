@@ -1,0 +1,2 @@
+target_year,N_baseline,N_2_5_percentile,N_median,N_97_5_percentile,draws_used,draws_rejected_r_or_K_not_positive,seed,method
+2050,20942304,16161073,20919239,23831297,5000,0,2026,"r, K, M drawn together from the curve_fit covariance (correlations kept); approximate (linear approximation near the best fit, 8 census points); parameter uncertainty only, not model-form uncertainty; not a prediction interval"

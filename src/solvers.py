@@ -78,7 +78,10 @@ def euler_solve(rate_func, N0, params, t_end, dt):
     for k in range(len(t) - 1):
         N[k + 1] = N[k] + dt * rate_func(N[k], params)
 
-        # Boundary condition: population cannot go below 0
+        # Boundary condition: population cannot go below 0.
+        # This is a stopping rule of the program, not an equilibrium of the
+        # equation: with M < 0, dN/dt at N = 0 is M (negative), so without this
+        # rule the value would keep going down below 0.
         if N[k + 1] < 0:
             N[k + 1] = 0
 
@@ -135,6 +138,7 @@ def rk4_solve(rate_func, N0, params, t_end, dt):
         N[k + 1] = N[k] + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
 
         # Boundary condition: population cannot go below 0
+        # (a stopping rule of the program, not an equilibrium; see euler_solve)
         if N[k + 1] < 0:
             N[k + 1] = 0
 

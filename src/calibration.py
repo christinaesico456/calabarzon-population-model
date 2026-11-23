@@ -7,10 +7,15 @@ census, by minimizing SSE = sum of (N_model - N_census)^2 with
 scipy.optimize.curve_fit.
 
 Fallback decision (group, October 13, 2026): births and deaths for 1970 to
-2003 are not available online, so M cannot come from the balancing equation.
+2014 are not available online, so M cannot come from the balancing equation.
 Instead M is fitted together with r and K from the census.
-  V1: fits r = b - d (one number)
-  V2: fits r, K, and M (three numbers)
+  V1: fits r = b - d (one number, the net growth rate; b and d are not
+      estimated separately)
+  V2: fits r, K, and M (three numbers, fitted together)
+
+r, K and M are strongly correlated with each other (see calibrate_v2), so the
+census fixes their combination, not each one separately. They are descriptive
+fitted values, not measured demographic rates.
 
 The model values come from the Euler solution (solve_at_times), the same
 method used everywhere else in the project.
@@ -97,6 +102,10 @@ def calibrate_v2(t_data, N_data, N0, dt, r_guess, K_guess, M_guess):
     dict
         r, K, M, and r_se, K_se, M_se (standard errors from curve_fit: how
         uncertain each fitted value is, in the same units as the value).
+        covariance  : 3 x 3 covariance matrix of (r, K, M) from curve_fit
+        correlation : 3 x 3 correlation matrix of (r, K, M), values from -1 to 1.
+                      Close to -1 or +1 means two values can trade off against
+                      each other and still fit the census almost equally well.
     """
 
     # curve_fit needs a function of the form f(t, r, K, M).
@@ -117,5 +126,10 @@ def calibrate_v2(t_data, N_data, N0, dt, r_guess, K_guess, M_guess):
     # Standard error = square root of the diagonal of the covariance matrix
     standard_errors = np.sqrt(np.diag(covariance))
 
+    # Correlation = covariance divided by the two standard errors
+    # (np.outer makes the table se_i * se_j for every pair i, j)
+    correlation = covariance / np.outer(standard_errors, standard_errors)
+
     return {"r": best[0], "K": best[1], "M": best[2],
-            "r_se": standard_errors[0], "K_se": standard_errors[1], "M_se": standard_errors[2]}
+            "r_se": standard_errors[0], "K_se": standard_errors[1], "M_se": standard_errors[2],
+            "covariance": covariance, "correlation": correlation}

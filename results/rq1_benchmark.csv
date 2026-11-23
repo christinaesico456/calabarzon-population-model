@@ -1,0 +1,6 @@
+model,n_validation_years,MAPE_pct,max_APE_pct,N_2015,N_2020,N_2024
+"V2 logistic + migration (r, K, M fitted 1970-2010)",3,0.93,1.59,14446742,15936848,17097441
+V1 exponential (r1 = b - d fitted 1970-2010),3,11.97,20.73,15183038,17790232,20443537
+Straight line through 2007 and 2010 censuses,3,1.54,2.99,14238294,15711045,17002992
+Straight line through 2000 and 2010 censuses (decade trend),3,1.45,1.99,14337612,15900184,17270924
+"Least-squares straight line, 1970-2010 censuses",3,10.28,11.97,13144552,14256310,15231582

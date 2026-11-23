@@ -1,5 +1,5 @@
-years,model,RMSE_persons,MAPE_pct
-calibration,V1,123226,1.41
-calibration,V2,67323,0.94
-validation,V1,2269882,11.97
-validation,V2,177623,0.93
+years,model,n_census_years,RMSE_persons,MAPE_pct,max_APE_pct
+calibration,V1,8,123226,1.41,2.97
+calibration,V2,8,67323,0.94,2.22
+validation,V1,3,2269882,11.97,20.73
+validation,V2,3,177623,0.93,1.59

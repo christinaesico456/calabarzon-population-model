@@ -6,6 +6,8 @@ functions (migration.py), using small hand-checkable TEST VALUES.
 Run from the project folder:  python -m tests.check_migration
 """
 
+import sys
+
 import pandas as pd
 
 from src.data_loader import load_vital_stats
@@ -84,3 +86,7 @@ print(f"{'Check':<36}{'Expected Result':<26}{'Actual Result':<24}{'Status'}")
 print("-" * 92)
 for row in rows:
     print(f"{row[0]:<36}{row[1]:<26}{row[2]:<24}{row[3]}")
+
+# Exit code 1 if any check failed (0 = all passed), so a failure cannot go unnoticed
+if any(row[-1] == "FAIL" for row in rows):
+    sys.exit(1)

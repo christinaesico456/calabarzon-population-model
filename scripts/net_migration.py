@@ -5,8 +5,8 @@ Optional check of the fitted M, using the balancing equation:
     M = (Pop_end - Pop_start) - (Births - Deaths)
 
 for each census period whose births and deaths were entered for every year.
-Births and deaths for 1970 to 2003 are not available online, so this can only
-be done from about 2010 onward. The model itself does NOT use these values:
+Births and deaths for 1970 to 2014 are not available online, so this can only
+be done from 2015 onward. The model itself does NOT use these values:
 M is fitted from the census (see src/calibration.py). This script only checks
 whether the fitted M is reasonable.
 
@@ -93,7 +93,9 @@ ax.set_ylabel("Net migration, M (thousands of persons per year)")
 ax.set_title(mode["label"] + "Check of the fitted net migration M\n"
              "Purpose: is the M fitted from the census close to the M from births and deaths?",
              fontsize=11)
-ax.legend(loc="lower right", frameon=False)
+# Upper right: the empty space above the short 2020-2024 bar, so the legend
+# does not cover the fitted-M line near the bottom
+ax.legend(loc="upper right", frameon=False)
 style_axes(ax)
 fig.tight_layout()
 

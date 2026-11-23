@@ -7,6 +7,8 @@ Run from the project folder:  python -m tests.check_calibration
 (tests/data/ must contain the files made by python -m tests.make_test_data)
 """
 
+import sys
+
 import numpy as np
 
 from src.models import rate_v1, rate_v2
@@ -102,6 +104,20 @@ rows.append(["Shared setup gives the same fit",
              f"worst {worst:.1e}%",
              pass_or_fail(worst < 1e-6)])
 
+# Check 7: the correlation matrix from calibrate_v2 (check 5 fit) is valid:
+# 1 on the diagonal, symmetric, all values between -1 and 1, and the standard
+# errors are the square roots of the covariance diagonal
+corr = fit["correlation"]
+cov = fit["covariance"]
+valid = (np.allclose(np.diag(corr), 1)
+         and np.allclose(corr, corr.T)
+         and np.all(np.abs(corr) <= 1 + 1e-12)
+         and np.allclose(np.sqrt(np.diag(cov)), [fit["r_se"], fit["K_se"], fit["M_se"]]))
+rows.append(["Correlation matrix is valid",
+             "diag 1, |c| <= 1",
+             f"r-M {corr[0, 2]:+.3f}",
+             pass_or_fail(valid)])
+
 
 print("CALIBRATION CHECKS (all inputs are TEST VALUES)")
 print()
@@ -114,3 +130,7 @@ print("Check 5 fitted values with standard errors:")
 print(f"  r = {fit['r']:.5f} (se {fit['r_se']:.5f})   true 0.04")
 print(f"  K = {fit['K']:,.0f} (se {fit['K_se']:,.0f})   true 25,000,000")
 print(f"  M = {fit['M']:,.0f} (se {fit['M_se']:,.0f})   true 150,000")
+
+# Exit code 1 if any check failed (0 = all passed), so a failure cannot go unnoticed
+if any(row[-1] == "FAIL" for row in rows):
+    sys.exit(1)

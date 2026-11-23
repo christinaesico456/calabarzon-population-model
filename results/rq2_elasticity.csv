@@ -1,0 +1,4 @@
+parameter,fitted_value,elasticity_N2050,meaning
+K,24083970.194815762,0.884,1% larger K changes N2050 by +0.88%
+r,0.08439726470590844,0.19,1% larger r changes N2050 by +0.19%
+M,-159076.07467168896,-0.102,1% larger M changes N2050 by -0.10%

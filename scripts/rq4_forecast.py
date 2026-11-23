@@ -7,14 +7,17 @@ These are PROJECTIONS UNDER STATED ASSUMPTIONS, not predictions.
 Every scenario starts from the latest census count and uses V2.
 
 Scenarios (each changes one thing from the baseline):
-  Baseline              r, K, M fitted to the 1970-2010 census
-  Lower growth rate     r lower by LOWER_R_CHANGE (lower fertility or higher
-                        mortality; without births and deaths data the model
-                        cannot separate the two, both only lower r)
-  High migration        migration returns to the pre-COVID level: M is raised
-                        by (largest observed M) - (latest observed M), from the
-                        PSA balancing-equation values (e.g. 2015-2020 minus
-                        2020-2024)
+  Baseline                r, K, M fitted to the 1970-2010 census
+  Lower r (illustrative)  r lower by LOWER_R_CHANGE. ILLUSTRATIVE: the 10% has no
+                          cited source yet, and r is a fitted value, not a
+                          fertility or death rate, so this cannot be read as a
+                          specific change in births or deaths.
+  Higher M (what-if)      M raised by (largest observed M) - (latest observed M),
+                          from the PSA balancing-equation values (2015-2020 minus
+                          2020-2024 = the drop in observed migration, added back).
+                          The model's M stays NEGATIVE (about -18,065 per year):
+                          this is NOT the real 2015-2020 migration level and NOT
+                          a migration forecast (technical audit, finding F-03).
 
 Outputs:
   results/rq4_scenarios.csv   scenario x year table
@@ -37,7 +40,7 @@ from src.plot_style import COLORS, DARK, GRAY, style_axes
 
 PROJECTION_YEARS = [2030, 2040, 2050]
 
-# PROVISIONAL (rule D5): size of the lower growth rate change.
+# PROVISIONAL (rule D5): size of the "Lower r (illustrative)" change.
 # 0.10 means "r is 10% lower". The group must replace this with a value
 # from a cited source (for example, the assumptions behind PSA's
 # population projections).
@@ -51,14 +54,15 @@ r = baseline["r"]
 K = baseline["K"]
 M = baseline["M"]
 
-# High migration: the extra migration if it goes back from the latest
+# Higher M (what-if): the extra migration if it goes back from the latest
 # observed level to the highest observed level (PSA, balancing equation)
 observed = observed_migration(mode, baseline)
 M_latest = observed["M_per_year"].iloc[-1]
 M_highest = observed["M_per_year"].max()
 EXTRA_M = M_highest - M_latest
 print(f"Observed M (PSA): latest {M_latest:,.0f}, highest {M_highest:,.0f} per year; "
-      f"high migration scenario adds {EXTRA_M:,.0f} per year")
+      f"the Higher M what-if adds {EXTRA_M:,.0f} per year to the fitted M "
+      f"(model M becomes {M + EXTRA_M:,.0f}, still negative)")
 print()
 
 
@@ -69,11 +73,14 @@ scenarios = [
     {"name": "Baseline",
      "description": "r, K, M fitted to the 1970-2010 census",
      "params": {"r": r, "K": K, "M": M}},
-    {"name": "Lower growth rate",
-     "description": f"r lower by {LOWER_R_CHANGE:.0%} (lower fertility or higher mortality)",
+    {"name": "Lower r (illustrative)",
+     "description": f"ILLUSTRATIVE: r lower by {LOWER_R_CHANGE:.0%} (no cited source; "
+                    f"r is a fitted value, not a fertility or death rate)",
      "params": {"r": r * (1 - LOWER_R_CHANGE), "K": K, "M": M}},
-    {"name": "High migration",
-     "description": f"migration back to pre-COVID level: M + {EXTRA_M:,.0f} per year (PSA)",
+    {"name": "Higher M (what-if)",
+     "description": f"WHAT-IF: fitted M + {EXTRA_M:,.0f} per year (observed PSA migration drop "
+                    f"from the highest to the latest period, added back); model M stays "
+                    f"{M + EXTRA_M:,.0f}; not a migration forecast",
      "params": {"r": r, "K": K, "M": M + EXTRA_M}},
 ]
 
@@ -106,14 +113,14 @@ print("RQ4: SCENARIO PROJECTIONS (projections under stated assumptions, not pred
 print(f"All scenarios start from the {baseline['latest_year']} census: "
       f"{baseline['latest_N']:,.0f} persons")
 print()
-header = f"{'Scenario':<18}{'r':>9}{'M':>11}"
+header = f"{'Scenario':<24}{'r':>9}{'M':>11}"
 for year in PROJECTION_YEARS:
     header = header + f"{year:>14}"
 print(header + f"{'vs base':>10}")
 print("-" * len(header + "          "))
 for i in table.index:
     row = table.loc[i]
-    line = f"{row['scenario']:<18}{row['r']:>9.5f}{row['M']:>11,.0f}"
+    line = f"{row['scenario']:<24}{row['r']:>9.5f}{row['M']:>11,.0f}"
     for year in PROJECTION_YEARS:
         line = line + f"{row[f'N_{year}']:>14,}"
     print(line + f"{row[f'change_{PROJECTION_YEARS[-1]}_pct']:>9.2f}%")

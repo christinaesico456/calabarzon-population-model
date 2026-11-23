@@ -7,9 +7,13 @@ Builds the baseline model that the results scripts share:
       -> V2: r, K, and M fitted to the census        (calibration.py)
 
 Fallback decision (group, October 13, 2026): births and deaths for 1970 to
-2003 are not available online, so M is fitted from the census instead of
+2014 are not available online, so M is fitted from the census instead of
 the balancing equation. The balancing equation is kept only as a check for
-2010 onward (scripts/net_migration.py).
+2015 onward (scripts/net_migration.py).
+
+r, K and M are fitted together and are strongly correlated, so they are
+descriptive fitted values: K is not a measured carrying capacity and M is
+not the region's real net migration (see docs/CALABARZON_UPDATED_METHODOLOGY.md).
 
 It also chooses which data files to use:
     python -m scripts.rq1_validation          real CALABARZON data (data/)
@@ -75,6 +79,7 @@ def build_baseline(mode):
         r_v1, r_v1_se        : V1 growth rate r = b - d (per year) and its standard error
         r, K, M              : V2 parameters, all fitted
         r_se, K_se, M_se     : standard errors of r, K, M from curve_fit
+        covariance, correlation : 3 x 3 matrices of (r, K, M) from curve_fit
         latest_year, latest_decimal_year, latest_N : the latest census,
                                where all projections start (jump-off point)
     """
@@ -113,6 +118,8 @@ def build_baseline(mode):
         "r_se": fit_v2["r_se"],
         "K_se": fit_v2["K_se"],
         "M_se": fit_v2["M_se"],
+        "covariance": fit_v2["covariance"],
+        "correlation": fit_v2["correlation"],
         "latest_year": census.loc[last, "year"],
         "latest_decimal_year": census.loc[last, "decimal_year"],
         "latest_N": census.loc[last, "total"],
@@ -128,6 +135,9 @@ def print_baseline(baseline):
     print(f"  V2: r = {baseline['r']:.5f} per year (standard error {baseline['r_se']:.5f})")
     print(f"      K = {baseline['K']:,.0f} persons (standard error {baseline['K_se']:,.0f})")
     print(f"      M = {baseline['M']:,.0f} persons per year (standard error {baseline['M_se']:,.0f})")
+    c = baseline["correlation"]
+    print(f"      correlations: r-K {c[0, 1]:+.3f}, r-M {c[0, 2]:+.3f}, K-M {c[1, 2]:+.3f} "
+          f"(near +/-1: fitted together, not separately determined)")
     print(f"  Projections start from the {baseline['latest_year']} census: "
           f"{baseline['latest_N']:,.0f} persons")
     print()
@@ -189,5 +199,11 @@ def project(params, baseline, decimal_years):
         Projected population at each date (persons).
     """
     t_from_latest = np.array(decimal_years) - baseline["latest_decimal_year"]
+
+    # A projection only goes forward: a date before the latest census would
+    # silently return the starting value, so stop with a clear error instead
+    if np.any(t_from_latest < 0):
+        raise ValueError("project(): every date must be on or after the latest census date "
+                         f"({baseline['latest_decimal_year']:.2f}).")
 
     return solve_at_times(rate_v2, baseline["latest_N"], params, t_from_latest, DT)

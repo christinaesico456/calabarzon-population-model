@@ -6,6 +6,8 @@ in tests/data/ (not real census data).
 Run from the project folder:  python -m tests.check_data_loader
 """
 
+import sys
+
 import pandas as pd
 
 from src.data_loader import load_census, date_to_decimal_year
@@ -91,3 +93,7 @@ print(f"{'Check':<36}{'Expected Result':<30}{'Actual Result':<26}{'Status'}")
 print("-" * 98)
 for row in rows:
     print(f"{row[0]:<36}{row[1]:<30}{row[2]:<26}{row[3]}")
+
+# Exit code 1 if any check failed (0 = all passed), so a failure cannot go unnoticed
+if any(row[-1] == "FAIL" for row in rows):
+    sys.exit(1)

@@ -8,11 +8,13 @@ Each test returns one row: [test name, expected result, actual result, status]
 Run from the project folder:  python -m tests.verify
 """
 
+import sys
+
 import numpy as np
 
 from src.models import rate_v1, rate_v2
 from src.solvers import euler_solve, rk4_solve
-from src.exact import exact_v1, exact_logistic, equilibrium_v2
+from src.exact import exact_v1, exact_logistic, equilibrium_v2, equilibrium_v2_lower
 
 
 # ------------------------------------------------------------
@@ -245,7 +247,11 @@ def test_equilibrium_matches_simulation(M):
 
 
 def test_large_negative_M_never_negative():
-    """If M < -rK/4 there is no equilibrium: N should fall to 0 and never go below it."""
+    """
+    If M < -rK/4 there is no equilibrium: dN/dt < 0 for every N, so N keeps
+    declining. The solvers stop it at 0 (a numerical boundary, not an
+    equilibrium), so it should end at 0 and never go below it.
+    """
     params = {"r": 0.05, "K": 20000000, "M": -500000}   # TEST VALUES (-rK/4 = -250,000)
     N0 = 5000000                                       # TEST VALUE
 
@@ -260,6 +266,78 @@ def test_large_negative_M_never_negative():
             "N never < 0, ends at 0, no N*",
             f"min N: Euler {N_euler.min():.0f}, RK4 {N_rk4.min():.0f}",
             pass_or_fail(never_negative and ends_at_zero and no_equilibrium)]
+
+
+def test_rk4_error_drops_16_times():
+    """
+    RK4 is fourth-order: halving dt should divide the error by about 2^4 = 16.
+    Large steps (1 and 0.5 years) are used so the error is far above rounding error.
+    """
+    params = {"r": 0.05, "K": 20000000, "M": 0}   # TEST VALUES
+    N0 = 5000000                                 # TEST VALUE
+
+    t1, N1 = rk4_solve(rate_v2, N0, params, T_END, 1.0)
+    t2, N2 = rk4_solve(rate_v2, N0, params, T_END, 0.5)
+
+    error_full = max_relative_error(N1, exact_logistic(t1, N0, params))
+    error_half = max_relative_error(N2, exact_logistic(t2, N0, params))
+    ratio = error_full / error_half
+
+    return ["RK4 error /16 when dt is halved",
+            "error ratio between 14 and 18",
+            f"{ratio:.2f}",
+            pass_or_fail(14 <= ratio <= 18)]
+
+
+def test_lower_equilibrium_is_unstable():
+    """
+    With M < 0 there is a second, UNSTABLE equilibrium N_low (dN/dt = 0 there).
+    Start 1% above it: N should settle at the stable N*.
+    Start 1% below it: N should DECLINE at every step. 0 is not an equilibrium
+    (dN/dt at N = 0 is M < 0); the run ends at 0 only because the solver stops
+    values below 0 at 0 (a numerical boundary).
+    """
+    params = {"r": 0.05, "K": 20000000, "M": -100000}   # TEST VALUES (-rK/4 = -250,000)
+    N_low = equilibrium_v2_lower(params)
+    N_star = equilibrium_v2(params)
+
+    t, N_below = euler_solve(rate_v2, 0.99 * N_low, params, T_LONG, DT)
+    t, N_above = euler_solve(rate_v2, 1.01 * N_low, params, T_LONG, DT)
+
+    # 1. N_low is an equilibrium: dN/dt there is 0 (compared with natural increase there)
+    rate_at_low = abs(rate_v2(N_low, params)) / (params["r"] * N_low)
+
+    # 2. Below N_low: every step goes down until the value reaches the solver's boundary
+    before_boundary = N_below[N_below > 0]
+    declines_every_step = np.all(np.diff(before_boundary) < 0)
+    stopped_at_boundary = N_below[-1] == 0
+
+    # 3. 0 is not an equilibrium of the equation: dN/dt at N = 0 equals M (negative)
+    zero_not_equilibrium = rate_v2(0, params) == params["M"] < 0
+
+    above_settles = abs(N_above[-1] - N_star) / N_star < 0.0001
+
+    return ["Lower equilibrium is unstable",
+            "below: declines; above: to N*",
+            f"below 0, above {N_above[-1] / 1e6:.2f}M",
+            pass_or_fail(rate_at_low < 1e-9 and declines_every_step and stopped_at_boundary
+                         and zero_not_equilibrium and above_settles)]
+
+
+def test_lower_equilibrium_exists_only_for_negative_M():
+    """N_low exists only when -rK/4 <= M < 0 (TEST VALUES: -rK/4 = -250,000)."""
+    base = {"r": 0.05, "K": 20000000}   # TEST VALUES
+    none_for_positive = equilibrium_v2_lower({**base, "M": 100000}) is None
+    none_for_zero = equilibrium_v2_lower({**base, "M": 0}) is None
+    none_for_collapse = equilibrium_v2_lower({**base, "M": -500000}) is None
+    value_for_negative = equilibrium_v2_lower({**base, "M": -100000}) is not None
+
+    return ["N_low only when -rK/4 <= M < 0",
+            "None for M >= 0 and M < -rK/4",
+            "as expected" if (none_for_positive and none_for_zero and none_for_collapse
+                              and value_for_negative) else "unexpected",
+            pass_or_fail(none_for_positive and none_for_zero and none_for_collapse
+                         and value_for_negative)]
 
 
 # ------------------------------------------------------------
@@ -288,8 +366,15 @@ rows = [
     test_equilibrium_matches_simulation(100000),
     test_equilibrium_matches_simulation(-100000),
     test_large_negative_M_never_negative(),
+    test_rk4_error_drops_16_times(),
+    test_lower_equilibrium_is_unstable(),
+    test_lower_equilibrium_exists_only_for_negative_M(),
 ]
 
 print("VERIFICATION TESTS (all inputs are TEST VALUES)")
 print()
 print_table(rows)
+
+# Exit code 1 if any test failed (0 = all passed), so a failure cannot go unnoticed
+if any(row[-1] == "FAIL" for row in rows):
+    sys.exit(1)

@@ -17,6 +17,7 @@ import sys
 
 SCRIPTS = [
     "scripts.rq1_validation",   # Step 12 (RQ1), includes calibration (Step 11)
+    "scripts.rq1_robustness",   # RQ1 robustness: calibration windows, benchmarks, growth (audit F-04, F-05)
     "scripts.rq2_sensitivity",  # Step 13 (RQ2)
     "scripts.rq3_migration",    # Step 14 (RQ3)
     "scripts.rq4_forecast",     # Step 15 (RQ4)

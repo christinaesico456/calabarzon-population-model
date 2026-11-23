@@ -13,6 +13,10 @@ def rate_v1(N, params):
 
     Equation: dN/dt = (b - d) * N
 
+    In the CALABARZON results, b and d are NOT separate PSA rates: only the
+    net rate b - d is fitted to the census (calibrate_v1), and it is passed
+    here as b with d = 0. The tests use separate TEST VALUES for b and d.
+
     Parameters
     ----------
     N : float
