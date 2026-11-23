@@ -2,3 +2,9 @@
 __pycache__/
 # Graphs and tables made from TEST VALUES (recreate by running the script)
 results/TEST_*
+
+# Local only: textbook material and group documents (the repository is public)
+docs/*.pdf
+docs/*.docx
+docs/~$*
+isle_royale/

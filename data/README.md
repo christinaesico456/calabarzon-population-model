@@ -5,7 +5,7 @@ This folder has two data files, both entered by hand:
 | File | What it holds | Used for |
 |---|---|---|
 | `calabarzon_census.csv` | Census population by area | N0, calibration (Step 11), validation (RQ1) |
-| `calabarzon_vital_stats.csv` | Registered births and deaths by year | b and d for V1, net migration M (Step 10) |
+| `calabarzon_vital_stats.csv` | Registered births and deaths by year (2015 to 2024 entered) | Observed net migration M as a check (Step 10); not used for fitting |
 
 # Census population (`calabarzon_census.csv`)
 
@@ -87,8 +87,12 @@ memory. If a number cannot be found, leave the cell empty and write why in
   M = (Pop_end - Pop_start) - (Births - Deaths).
   Births and Deaths are the totals over **all years in that period**, so a
   missing year makes M wrong for the whole period.
-- **V1** uses b and d, the birth and death rates per person:
-  b = crude birth rate / 1000, d = crude death rate / 1000.
+- **V1** was planned to use b and d, the birth and death rates per person
+  (b = crude birth rate / 1000, d = crude death rate / 1000). **Changed on
+  October 13, 2026:** births and deaths before 2015 are not available online,
+  so V1 now uses one net growth rate r1 = b - d fitted to the 1970 to 2010
+  census, and these columns are not used by the model. Only 2015 to 2024 are
+  entered; they are used for the observed net migration check.
 
 ## Columns
 

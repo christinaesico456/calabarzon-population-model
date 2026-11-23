@@ -28,7 +28,7 @@ This file gives you (Claude Code) the full context of this project. Read it full
 
 **Must include:** a basic model, plus one or more added components that relax initial assumptions; model runs that answer research questions; verification; validation where possible.
 
-**Rubric:** Programming Implementation 50%, Documentation 30%, Individual Performance/Presentation 20%. The code must work, be mathematically correct, testable, and explainable.
+**Rubric (official Final Project Guide):** Correctness 40 (accuracy of each part of the document), Completeness 40 (coverage of all required contents), Python program 20 (correctness and completeness of the code). The code must work, be mathematically correct, testable, and explainable. (An earlier note here said 50/30/20; the guide's 40/40/20 is the official one.)
 
 **Paper outline:** (1) Introduction: Statement of the Problem, Objectives; (2) Conceptual model with diagram; (3) Assumptions, variables, relationships, equations, functions; (4) Program codes (Python); (5) Results in tables and graphs; (6) Validation, analysis, reporting; (7) Conclusion; (8) References.
 
@@ -109,7 +109,7 @@ Census reference dates differ (e.g., May 1 2010 and 2020, Aug 1 2015, Jul 1 2024
 
 Forecasts are **projections under stated assumptions**, not predictions. Always label them that way.
 
-**Updated October 13, 2026 (see Section 9):** RQ3 uses M = fitted, 0, and the observed PSA values (71,383 and 212,394 per year) instead of "0 to high". RQ4 has 3 scenarios: baseline, **lower growth rate** (lower fertility and higher mortality merged, because both only lower r), and high migration (back to the pre-COVID level).
+**Updated October 13, 2026 (see Section 9):** RQ3 uses M = fitted, 0, and the observed PSA values (71,383 and 212,394 per year) instead of "0 to high". RQ4 has 3 scenarios: baseline, **lower growth rate** (lower fertility and higher mortality merged, because both only lower r), and high migration (back to the pre-COVID level). **Renamed November 23, 2026 (audit F-03, F-06):** "Lower r (illustrative)" (10% has no source; r is not a fertility or death rate) and "Higher M (what-if)" (fitted M + 141,011; the model's M stays -18,065, so it is not the pre-COVID migration level).
 
 ## 6. Data plan (I collect this myself)
 
@@ -212,6 +212,7 @@ Every graph must state x-axis, y-axis, units, and purpose. No decorative graphs.
 | 17 | README for GitHub, with main results | `README.md` |
 
 All checks PASS (October 13, 2026): verify 14, data loader 7, migration 5, calibration 6.
+After the audit corrections (November 23, 2026): verify 17, data loader 7, migration 5, calibration 7 = 36, all PASS; every test file now exits with code 1 if any check fails.
 
 **Data status: COMPLETE** (all from PSA, sources in the `source` column):
 - `data/calabarzon_census.csv`: all 11 census years, 1970 to 2024. 2024 from the 2024 POPCEN barangay tables (Region IV-A Excel; areas add up exactly to 16,933,234; Quezon excludes Lucena). File: `data/sources/census_2024_POPCEN_region4A_PSA.xlsx` (download link not recorded).
@@ -223,7 +224,7 @@ All checks PASS (October 13, 2026): verify 14, data loader 7, migration 5, calib
 - **Fallback (group agreed):** because 1970 to 2014 births and deaths are not online, M is **fitted from the census** together with r and K (`calibrate_v2`), and V1's r = b − d is fitted from the census (`calibrate_v1`). This replaces the parameter-source table in Section 4 for M and for V1's b, d.
 - **Real fit (calibration 1970 to 2010):** V1 r = 0.03342; V2 r = 0.08440, K = 24,083,970, **M = −159,076** per year. Validation MAPE: V1 11.97%, V2 0.93%.
 - **Observed migration (balancing equation, PSA births and deaths):** 2015–2020: **+212,394** per year (57% of growth); 2020–2024: **+71,383** per year (40%). So the fitted negative M is a fitting number, not real migration. Fixing M at these values and fitting only r and K breaks the fit (r → 0 or K → infinity), because migration changes over time and the model assumes one constant M.
-- **Option A (CHOSEN by Tina, October 13, 2026; ask the adviser to confirm it is acceptable):** keep the census fit (r, K, M) for RQ1 to RQ4; use the observed PSA migration as evidence and as real-data migration levels: RQ3 runs M = fitted, 0, 71,383, 212,394; RQ4 "high migration" adds 212,394 − 71,383 = 141,011 per year (back to pre-COVID level). Option B (not done) would change the method, e.g. fit r and K from births and deaths 2015 to 2024 and use real M; it changes the October 5 decision.
+- **Option A (CHOSEN by Tina, October 13, 2026; ask the adviser to confirm it is acceptable):** keep the census fit (r, K, M) for RQ1 to RQ4; use the observed PSA migration as evidence and as real-data migration levels: RQ3 runs M = fitted, 0, 71,383, 212,394; RQ4 "high migration" (now "Higher M (what-if)") adds 212,394 − 71,383 = 141,011 per year to the fitted M (model M stays -18,065; not the pre-COVID level itself). Option B (not done) would change the method, e.g. fit r and K from births and deaths 2015 to 2024 and use real M; it changes the October 5 decision.
 
 **Open decisions:**
 
@@ -233,7 +234,7 @@ All checks PASS (October 13, 2026): verify 14, data loader 7, migration 5, calib
 | D1 | Partial years at census dates: split by date | Still used by the balancing equation (`events_between`); provisional |
 | D2, D3 | b, d for V1 and fixed M from the balancing equation | **Replaced by the fallback** (V1 r and V2 M are fitted) |
 | D4 | RQ2 ranges: r, K, M each fitted value ± 2 standard errors | Provisional. Note: standard errors only measure scatter around the fit, so ranges may be too narrow; state this in the paper. Code: top of `scripts/rq2_sensitivity.py` |
-| D5 | RQ4 "lower growth rate" = r 10% lower (`LOWER_R_CHANGE = 0.10`) | Placeholder: needs a cited source (e.g. PSA "Projected Population Based on 2020 CPH" assumptions). Without births and deaths for the calibration period, lower fertility and higher mortality are merged into one scenario (both only lower r) |
+| D5 | RQ4 "Lower r (illustrative)" = r 10% lower (`LOWER_R_CHANGE = 0.10`) | Placeholder: needs a cited source (e.g. PSA "Projected Population Based on 2020 CPH" assumptions). Without births and deaths for the calibration period, lower fertility and higher mortality are merged into one scenario (both only lower r) |
 
 **Conventions already set:**
 - Run scripts and tests from the project folder with `python -m`, e.g. `python -m tests.verify`.
@@ -243,6 +244,8 @@ All checks PASS (October 13, 2026): verify 14, data loader 7, migration 5, calib
 - Results scripts take `--test` to use the TEST VALUES files in `tests/data/` (outputs `results/TEST_*`). Without it they use `data/`.
 - All projections (RQ2 to RQ4) start from the **latest census count** (2024, jump-off point), not from the model's value at that date. RQ1 runs from 1970.
 - A calendar year Y as a projection target means January 1 of Y (decimal year Y.0).
-- Why 1970 is the start (suggested reason, not yet confirmed by the group): from 1970 the census is about every 5 years, giving enough points to calibrate and validate, and the period covers the industrial growth and in-migration the model represents.
+- Why 1970 is the start (**confirmed by the group, November 23, 2026**): from 1970 the census was taken at regular intervals, giving eight counts for calibration (1970 to 2010) and three for validation (2015 to 2024), and the period covers the industrial growth and in-migration the model represents. The calibration period was fixed before fitting (October 5, 2026). State in the paper that later starting years give larger validation errors (3.25% to 8.03%, `results/rq1_robustness.csv`), so the result depends on this choice.
+
+**Technical audit and corrections (November 23, 2026):** audit in `docs/CALABARZON_DEEP_TECHNICAL_AUDIT_REPORT.md`; changes in `docs/CALABARZON_CORRECTION_LOG.md`; corrected method text in `docs/CALABARZON_UPDATED_METHODOLOGY.md`. Equations, data, calibration period and fitted values are unchanged. Key points: r, K, M are jointly fitted descriptive values (correlation r-M -0.998), not measured rates; fitted M is negative because growth per person rose 1970-2000 (impossible in V2 with M >= 0); RQ2 main answer is now local elasticities (K 0.88, r 0.19, M -0.10), ±2 SE cases are what-ifs, plus an approximate joint range; RQ3/RQ4 positive-M cases are what-ifs ("Higher M (what-if)", model M stays -18,065; "Lower r (illustrative)"); new `scripts/rq1_robustness.py` (calibration windows, straight-line benchmark, growth check: V2 grows 265,241/yr at the 2024 jump-off vs 177,166/yr observed 2020-2024); unstable lower equilibrium `equilibrium_v2_lower` (2,061,265 with fitted values). Python 3.13.
 
 **Next:** ask the adviser to confirm Option A. Find a cited source for D5. Continue the lessons (stopped after Lesson 2; Lesson 2 questions still open). Groupmates: concept map, paper sections using the results in `results/` and README.
