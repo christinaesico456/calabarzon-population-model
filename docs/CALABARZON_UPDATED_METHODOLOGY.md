@@ -1,6 +1,6 @@
 # CALABARZON Population Model: Updated Methodology
 
-**Date:** 2026-11-23 (after the technical audit and corrections; see `docs/CALABARZON_CORRECTION_LOG.md`).
+**Date:** 2026-11-23 (after the technical audit and corrections; see `docs/CALABARZON_CORRECTION_LOG.md`); updated 2026-11-24 with V2-PSA and RQ5 (section 5.1).
 This document describes the method exactly as the code now runs it. Every number comes from a file in `results/`, produced by `python -m scripts.run_all`. Future values are **projections under stated assumptions, not predictions**.
 
 ---
@@ -97,9 +97,30 @@ All projections use V2 and start from the 2024 census count (16,933,234 on July 
 
 **Growth at the jump-off.** At the 2024 census the model grows 265,241 persons a year, while the census grew 177,166 a year in 2020-2024 (ratio 1.50, `results/rq1_growth_check.csv`). All scenarios therefore start with faster growth than recently observed; if the 2020-2024 slowdown continues, the early projection years would be too high. Whether it continues (for example, whether it was partly a COVID-19 effect) has not been tested.
 
+### 5.1 V2-census vs V2-PSA (RQ5, `scripts/rq5_census_vs_psa.py`, added 2026-11-24)
+
+The same V2 equation is given a second, independent set of parameters built from PSA records instead of the census curve (`parameters_from_vital_stats` in `src/calibration.py`):
+
+- In V2, natural increase per person is g = r(1 - N/K) = r - (r/K) N, a straight line in N with intercept r and slope -r/K.
+- For each census period with births and deaths, g = (births - deaths) / (years x average population): **1.061%** per year at average N 15,304,908 (2015-2020) and **0.639%** at 16,564,138 (2020-2024) (`results/rq5_natural_increase.csv`).
+- The straight line through these points gives **r = 0.06197** per year and **K = 18,467,152** (`results/rq5_parameters.csv`).
+- M is the observed net migration: **71,383** per year (latest period, main case) and **212,394** (2015-2020, second case).
+
+Results (`results/rq5_projections.csv`, `results/rq5_census_vs_psa.png`), projections from the 2024 census:
+
+| Case | r | K | M | N* | 2030 | 2040 | 2050 | vs V2-census |
+|---|---|---|---|---|---|---|---|---|
+| V2-census | 0.08440 | 24,083,970 | -159,076 | 22,022,705 | 18,254,447 | 19,957,273 | 20,942,304 | 0% |
+| V2-PSA (main) | 0.06197 | 18,467,152 | 71,383 | 19,554,925 | 17,690,848 | 18,580,375 | 19,056,763 | -9.00% |
+| V2-PSA (higher M) | 0.06197 | 18,467,152 | 212,394 | 21,421,668 | 18,358,906 | 19,971,800 | 20,761,831 | -0.86% |
+
+Interpretation: V2-census assumes natural increase of about 3% per person per year at today's population, while PSA births and deaths show 0.6% to 1.1%; V2-census compensates with its negative M. The two independent set-ups agree only if migration returns to its 2015-2020 level; with the latest observed migration, the record-based set-up projects a 2050 population about 9% lower. This cross-check is the project's distinctive contribution: the model is built two independent ways and compared, instead of being fitted to the census only.
+
+Limits of V2-PSA: r and K come from only two periods (the line passes exactly through both points); the 2020-2024 period includes the COVID-19 death spike (138,298 registered deaths in 2021); registered counts are not adjusted for missed registrations; and V2-PSA cannot be validated on separate census years, because it already uses the 2015-2024 data.
+
 ## 6. Verification (code correctness)
 
-36 automated checks, all PASS (`python -m tests.verify` 17, `tests.check_data_loader` 7, `tests.check_migration` 5, `tests.check_calibration` 7). Each test file exits with code 1 if any check fails. The checks use TEST VALUES and show that the code solves the equations correctly (Euler first-order, RK4 fourth-order, exact solutions, equilibria including the unstable lower one, the balancing equation, calibration recovering known values). They do not show that the model matches CALABARZON; that is the role of validation (section 3.3). The lower-equilibrium test checks the three points of section 2 separately: dN/dt = 0 at N_low, every step below N_low goes down, dN/dt at N = 0 equals M (so 0 is not an equilibrium), and the run ends at 0 only through the solver's boundary.
+39 automated checks, all PASS (`python -m tests.verify` 17, `tests.check_data_loader` 7, `tests.check_migration` 5, `tests.check_calibration` 10, including three V2-PSA checks: recovery of a known r and K by hand, recovery from the TEST VALUES files, and the full V2-PSA projection of the TEST region within 0.5% of the truth). Each test file exits with code 1 if any check fails. The checks use TEST VALUES and show that the code solves the equations correctly (Euler first-order, RK4 fourth-order, exact solutions, equilibria including the unstable lower one, the balancing equation, calibration recovering known values). They do not show that the model matches CALABARZON; that is the role of validation (section 3.3). The lower-equilibrium test checks the three points of section 2 separately: dN/dt = 0 at N_low, every step below N_low goes down, dN/dt at N = 0 equals M (so 0 is not an equilibrium), and the run ends at 0 only through the solver's boundary.
 
 ## 7. Statistical and methodological limitations
 
@@ -110,10 +131,11 @@ All projections use V2 and start from the 2024 census count (16,933,234 on July 
 5. Births and deaths are registered counts by usual residence, not adjusted for under-registration; the partial-year rule D1 changes the 2015-2020 observed M by about 6% compared with a whole-year rule (audit diagnostic: 200,022).
 6. Method decisions (fitting M from the census, Option A) were made after the 2015-2024 vital statistics were collected; the calibration window (1970-2010) was set before data entry.
 7. Calibration MAPE includes 1970, whose error is 0 by construction (0.94%; 1.08% without it).
+8. V2-PSA rests on two periods of births and deaths, one of them affected by COVID-19, and has no separate validation years (section 5.1).
 
 ## 8. Future work (not implemented)
 
-- Let migration change over time (for example M(t) by period), using the observed 2015-2024 values.
-- Estimate natural increase directly from births and deaths where available (Option B), instead of fitting r and M together.
+- Let migration change over time, using the observed 2015-2024 values. (A diagnostic run with a straight-line M(t) fitted to the 1970-2010 census fitted the calibration years better, 0.29%, but the validation years much worse, 11.76%, so it was not adopted.)
+- Repeat V2-PSA when more years of births and deaths become available, so r and K rest on more than two periods and can be checked on later censuses.
 - Age structure, or province-level models.
 - Global sensitivity analysis or profile-likelihood intervals instead of the linearized covariance.

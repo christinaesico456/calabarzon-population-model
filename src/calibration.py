@@ -133,3 +133,59 @@ def calibrate_v2(t_data, N_data, N0, dt, r_guess, K_guess, M_guess):
     return {"r": best[0], "K": best[1], "M": best[2],
             "r_se": standard_errors[0], "K_se": standard_errors[1], "M_se": standard_errors[2],
             "covariance": covariance, "correlation": correlation}
+
+
+def parameters_from_vital_stats(periods, census):
+    """
+    V2-PSA: r and K for V2 from OBSERVED natural increase (PSA births and
+    deaths), not from fitting the census curve.
+
+    In V2, natural increase per person is
+        g = r * (1 - N/K) = r - (r/K) * N
+    which is a straight line in N: intercept r, slope -r/K. For each census
+    period with births and deaths we know
+        g = (births - deaths) / (years * average population)
+    so a straight line through the points (N, g) gives
+        r = intercept,   K = -intercept / slope.
+    With two periods the line goes exactly through both points.
+
+    Parameters
+    ----------
+    periods : pandas DataFrame
+        From net_migration_by_period: start_year, end_year, length_years,
+        natural_increase (persons in the period), M_per_year.
+    census : pandas DataFrame
+        From load_census: year and total, to get the population at the start
+        and end of each period.
+
+    Returns
+    -------
+    dict
+        r (per year), K (persons), and the points used:
+        N_avg (average population of each period, persons) and
+        g (observed natural increase per person per year).
+    """
+    if len(periods) < 2:
+        raise ValueError("parameters_from_vital_stats needs at least two periods with births and deaths.")
+
+    N_avg = []
+    g = []
+    for i in periods.index:
+        row = periods.loc[i]
+        pop_start = census.loc[census["year"] == row["start_year"], "total"].iloc[0]
+        pop_end = census.loc[census["year"] == row["end_year"], "total"].iloc[0]
+        average = (pop_start + pop_end) / 2
+
+        N_avg.append(average)
+        g.append(row["natural_increase"] / row["length_years"] / average)
+
+    # Straight line g = slope * N + intercept (np.polyfit with degree 1)
+    slope, intercept = np.polyfit(N_avg, g, 1)
+
+    # A carrying capacity needs growth per person to FALL as N grows (slope < 0)
+    if slope >= 0 or intercept <= 0:
+        raise ValueError("Natural increase per person does not fall as N grows, "
+                         "so r and K cannot be found from these periods.")
+
+    return {"r": intercept, "K": -intercept / slope,
+            "N_avg": np.array(N_avg), "g": np.array(g)}

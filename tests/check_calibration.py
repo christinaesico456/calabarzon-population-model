@@ -7,15 +7,19 @@ Run from the project folder:  python -m tests.check_calibration
 (tests/data/ must contain the files made by python -m tests.make_test_data)
 """
 
+import contextlib
+import io
 import sys
 
 import numpy as np
+import pandas as pd
 
 from src.models import rate_v1, rate_v2
 from src.solvers import solve_at_times
-from src.data_loader import load_census
-from src.calibration import rmse, mape, calibrate_v1, calibrate_v2
-from src.baseline import build_baseline
+from src.data_loader import load_census, load_vital_stats
+from src.migration import net_migration_by_period
+from src.calibration import rmse, mape, calibrate_v1, calibrate_v2, parameters_from_vital_stats
+from src.baseline import build_baseline, observed_migration, project
 
 
 def pass_or_fail(condition):
@@ -117,6 +121,52 @@ rows.append(["Correlation matrix is valid",
              "diag 1, |c| <= 1",
              f"r-M {corr[0, 2]:+.3f}",
              pass_or_fail(valid)])
+
+# Check 8: V2-PSA by hand (TEST VALUES). True r = 0.04, K = 25,000,000.
+# Two 5-year periods with average populations 10 and 15 million, so
+# g = r (1 - N/K) = 0.024 and 0.016, and natural increase = g * 5 * N = 1,200,000 each.
+census_psa = pd.DataFrame({"year": [2000, 2005, 2010],
+                          "total": [9500000, 10500000, 19500000]})
+periods_psa = pd.DataFrame({"start_year": [2000, 2005], "end_year": [2005, 2010],
+                           "length_years": [5.0, 5.0],
+                           "natural_increase": [1200000.0, 1200000.0]})
+fit_psa = parameters_from_vital_stats(periods_psa, census_psa)
+worst = max(percent_off(fit_psa["r"], 0.04), percent_off(fit_psa["K"], 25000000))
+rows.append(["V2-PSA by hand recovers r, K",
+             "both within 1e-6%",
+             f"worst {worst:.1e}%",
+             pass_or_fail(worst < 1e-6)])
+
+# Check 9: V2-PSA on the TEST VALUES files (true r = 0.04, K = 25,000,000).
+# Not exact, because each period uses its average population: within 2%.
+vital = load_vital_stats("tests/data/vital_stats_TEST_VALUES.csv")
+with contextlib.redirect_stdout(io.StringIO()):          # hide the "period skipped" notes
+    periods_test = net_migration_by_period(census, vital)
+fit_psa = parameters_from_vital_stats(periods_test, census)
+r_off = percent_off(fit_psa["r"], 0.04)
+K_off = percent_off(fit_psa["K"], 25000000)
+rows.append(["V2-PSA recovers r, K (TEST)",
+             "both within 2%",
+             f"r {r_off:.2f}%, K {K_off:.2f}%",
+             pass_or_fail(max(r_off, K_off) < 2)])
+
+# Check 10: the whole V2-PSA pipeline on the TEST region (as in rq5_census_vs_psa):
+# r, K from births and deaths, M from the balancing equation (latest period),
+# projected from the latest census to 2050, compared with the TRUE parameters
+# (r = 0.04, K = 25,000,000, M = 150,000) projected the same way.
+test_mode = {"census": "tests/data/census_TEST_full.csv", "vital": "tests/data/vital_stats_TEST_VALUES.csv"}
+with contextlib.redirect_stdout(io.StringIO()):
+    test_baseline = build_baseline(test_mode)
+    test_observed = observed_migration(test_mode, test_baseline)
+psa = parameters_from_vital_stats(test_observed, test_baseline["census"])
+psa_params = {"r": psa["r"], "K": psa["K"], "M": test_observed["M_per_year"].iloc[-1]}
+N_psa = project(psa_params, test_baseline, [2050])[0]
+N_true = project({"r": 0.04, "K": 25000000, "M": 150000}, test_baseline, [2050])[0]
+off = percent_off(N_psa, N_true)
+rows.append(["V2-PSA projection (TEST region)",
+             "2050 within 0.5%",
+             f"{off:.3f}%",
+             pass_or_fail(off < 0.5)])
 
 
 print("CALIBRATION CHECKS (all inputs are TEST VALUES)")

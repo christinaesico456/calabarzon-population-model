@@ -21,6 +21,7 @@ SCRIPTS = [
     "scripts.rq2_sensitivity",  # Step 13 (RQ2)
     "scripts.rq3_migration",    # Step 14 (RQ3)
     "scripts.rq4_forecast",     # Step 15 (RQ4)
+    "scripts.rq5_census_vs_psa",  # RQ5: V2-census vs V2-PSA (parameters from PSA records)
     "scripts.net_migration",    # optional check of the fitted M (needs births and deaths)
 ]
 
