@@ -10,9 +10,13 @@ Run from the project folder:  python -m tests.check_single_file
 
 import contextlib
 import io
+import shutil
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
+import pandas as pd
 
 import calabarzon_model as single
 from src.models import rate_v1, rate_v2
@@ -94,6 +98,53 @@ rows.append(["Same 2030-2050 projections", "within 1e-9", f"{diff:.1e}", pass_or
 diff = worst_difference([single.equilibrium(one_census), single.equilibrium(one_psa)],
                         [equilibrium_v2(full_census), equilibrium_v2(full_psa)])
 rows.append(["Same equilibrium N*", "within 1e-9", f"{diff:.1e}", pass_or_fail(diff < TOLERANCE)])
+
+# Checks 7 to 9 compare with the CSV files saved by the full project's scripts
+# (scripts/rq2_sensitivity.py, rq3_migration.py, rq4_forecast.py), at the
+# precision those files store: 3 decimals for elasticities, whole persons otherwise.
+
+# Check 7: RQ2 elasticities of the 2050 population
+csv_elas = pd.read_csv("results/rq2_elasticity.csv").set_index("parameter")["elasticity_N2050"]
+same = all(round(res["elas"][name], 3) == csv_elas[name] for name in ["r", "K", "M"])
+rows.append(["Same RQ2 elasticities", "equal to 3 dp",
+             f"K {res['elas']['K']:.3f}, r {res['elas']['r']:.3f}", pass_or_fail(same)])
+
+# Check 8: RQ3 equilibria and long-run populations for each M
+csv_rq3 = pd.read_csv("results/rq3_migration_equilibrium.csv")
+one_rq3 = []
+for q in res["rq3"].values():
+    low = single.lower_equilibrium(q)
+    n2050, n2100 = single.project(q, res["census"], [2050, 2100])
+    one_rq3.append([round(q["M"]), round(single.equilibrium(q)),
+                    round(low) if low is not None else -1, round(n2050), round(n2100)])
+full_rq3 = csv_rq3[["M_per_year", "equilibrium_N_star", "unstable_lower_N", "N_2050", "N_2100"]]
+full_rq3 = full_rq3.fillna(-1).astype("int64").values.tolist()
+rows.append(["Same RQ3 N*, N_low, 2050, 2100", "equal (persons)", f"{len(one_rq3)} cases",
+             pass_or_fail(one_rq3 == full_rq3)])
+
+# Check 9: RQ4 scenario projections 2030, 2040, 2050
+csv_rq4 = pd.read_csv("results/rq4_scenarios.csv")[["N_2030", "N_2040", "N_2050"]].values.tolist()
+one_rq4 = [[round(x) for x in single.project(q, res["census"], single.YEARS)] for q in res["rq4"].values()]
+rows.append(["Same RQ4 scenarios", "equal (persons)", f"{len(one_rq4)} scenarios",
+             pass_or_fail(one_rq4 == csv_rq4)])
+
+# Check 10: the data copy inside the file equals the data/ CSV files
+census_csv = pd.read_csv("data/calabarzon_census.csv")[single.CCOLS]
+vital_csv = pd.read_csv("data/calabarzon_vital_stats.csv").dropna(subset=["births", "deaths"])
+vital_csv = vital_csv[single.VCOLS].astype("int64")
+same = (census_csv.values.tolist() == [list(r) for r in single.CENSUS_ROWS]
+        and vital_csv.values.tolist() == [list(r) for r in single.VITAL_ROWS])
+rows.append(["Data copy equals data/ files", "identical", "11 census + 10 years", pass_or_fail(same)])
+
+# Check 11: the file runs alone in an empty folder (no data/ folder)
+with tempfile.TemporaryDirectory() as folder:
+    shutil.copy("calabarzon_model.py", folder)
+    run = subprocess.run([sys.executable, "calabarzon_model.py"], cwd=folder,
+                         capture_output=True, text=True)
+alone_ok = (run.returncode == 0 and "Data: copy in this file" in run.stdout
+            and "V1 11.97%, V2 0.93%" in run.stdout)
+rows.append(["Runs alone, no data/ folder", "exit 0, same MAPE", f"exit {run.returncode}",
+             pass_or_fail(alone_ok)])
 
 
 print("SINGLE-FILE CHECKS (calabarzon_model.py vs the full project, real data)")
