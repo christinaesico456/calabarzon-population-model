@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CALABARZON Population Simulator</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#ffffff; --ink:#141a33; --muted:#6b7394; --line:#e3e7f1; --accent:#4f46e5;
+          --v1:#2563eb; --v2:#f97316; --census:#141a33; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 28px; background:#fff; border-bottom:1px solid var(--line); }
+  .logo { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,#4f46e5,#0ea5a4); }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header span { color:var(--muted); }
+  main { display:grid; grid-template-columns:320px 1fr; gap:20px; padding:20px 28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  label { display:block; font-weight:600; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:14px 0 6px; }
+  select, input[type=number] { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .row { display:flex; justify-content:space-between; font-size:13px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { flex:1; border:0; background:#fff; padding:8px; font:inherit; cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  .run { margin-top:18px; width:100%; padding:11px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; font-size:15px; cursor:pointer; }
+  .run:disabled { opacity:.6; cursor:default; }
+  .note { color:var(--muted); font-size:12px; margin-top:10px; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+  .stat .k { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .stat .v { font-size:24px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; }
+  canvas { width:100%; height:420px; display:block; }
+  html, body { overflow-x:hidden; }
+  table { width:100%; border-collapse:collapse; margin-top:12px; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 8px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-size:12px; font-weight:600; }
+  tr.test td { background:#fff8e6; }
+  .legend { display:flex; gap:18px; color:var(--muted); font-size:13px; margin:0 0 6px 4px; }
+  .legend i { display:inline-block; width:18px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+  @media (max-width: 800px) {
+    header { flex-wrap:wrap; padding:12px 16px; }
+    main { grid-template-columns:1fr; padding:12px; gap:12px; }
+    main > section { min-width:0; }
+    .legend { flex-wrap:wrap; gap:8px 14px; }
+    .stats { grid-template-columns:repeat(2,1fr); gap:10px; }
+    .stat .v { font-size:19px; }
+    canvas { height:280px; }
+    .card:has(table) { overflow-x:auto; }
+    table { font-size:12px; }
+  }
+</style>
+</head>
+<body>
+<header><div class="logo"></div><h1>CALABARZON Population Simulator</h1><span>V1 birth-death and V2 logistic + migration, solved with Euler's method</span></header>
+<main>
+  <section class="card">
+    <label>Scenario</label>
+    <select id="scenario">
+      <option value="census">V2-census (fitted to 1970-2010 census)</option>
+      <option value="psa">V2-PSA (from PSA births, deaths, migration)</option>
+      <option value="lowr">Lower r (illustrative, r 10% lower)</option>
+      <option value="highm">Higher M (what-if)</option>
+    </select>
+    <label>Start from</label>
+    <div class="seg" id="start"><button data-v="1970" class="on">1970 census</button><button data-v="2024">2024 census</button></div>
+    <label>Growth-rate r (per year)</label>
+    <input type="range" id="r" min="0.03" max="0.15" step="any"><div class="row"><span>0.03</span><b id="rv"></b><span>0.15</span></div>
+    <label>Limit K (persons)</label>
+    <input type="range" id="K" min="15000000" max="35000000" step="any"><div class="row"><span>15 M</span><b id="Kv"></b><span>35 M</span></div>
+    <label>Net migration M (persons per year)</label>
+    <input type="range" id="M" min="-300000" max="300000" step="any"><div class="row"><span>-300k</span><b id="Mv"></b><span>+300k</span></div>
+    <label>Time step dt (years)</label>
+    <input type="number" id="dt" value="0.1" step="0.05" min="0.01" max="1">
+    <button class="run" id="run">Run simulation</button>
+    <div class="note" id="note">V1 uses the fitted net rate b - d = 0.03342 per year. Values are projections under stated assumptions, not predictions.</div>
+  </section>
+  <section>
+    <div class="stats">
+      <div class="card stat"><div class="k" id="k1">Population, 2024</div><div class="v" id="s1">-</div></div>
+      <div class="card stat"><div class="k">V2 average error (test years)</div><div class="v" id="s2" style="color:var(--v2)">-</div></div>
+      <div class="card stat"><div class="k">V1 average error (test years)</div><div class="v" id="s3" style="color:var(--v1)">-</div></div>
+      <div class="card stat"><div class="k">V2 equilibrium N*</div><div class="v" id="s4">-</div></div>
+    </div>
+    <div class="card">
+      <div class="legend"><span><i style="background:var(--v1)"></i>V1 birth-death</span><span><i style="background:var(--v2)"></i>V2 logistic + migration</span><span><i style="background:var(--census);height:8px;width:8px;border-radius:50%"></i>Census</span></div>
+      <canvas id="chart" width="1200" height="420"></canvas>
+      <table id="table"></table>
+    </div>
+  </section>
+</main>
+<script>
+// Census (PSA) and parameters produced by calabarzon_model.py
+const CENSUS = [[1970,1970.3424657534247,3356327],[1975,1975.3287671232877,3904174],[1980,1980.3306010928961,4603435],
+  [1990,1990.3287671232877,6349452],[1995,1995.6657534246576,7750204],[2000,2000.3306010928961,9320629],
+  [2007,2007.5808219178082,11757755],[2010,2010.3287671232877,12609803],[2015,2015.5808219178082,14414774],
+  [2020,2020.3306010928961,16195042],[2024,2024.4972677595629,16933234]];
+const R1 = 0.03341967111903581;
+const SCEN = {
+  census: {r:0.08439726470590844, K:24083970.194815762, M:-159076.07467168896},
+  psa:    {r:0.061973120419772626, K:18467152.095214047, M:71383.4688524555},
+  lowr:   {r:0.08439726470590844*0.9, K:24083970.194815762, M:-159076.07467168896},
+  highm:  {r:0.08439726470590844, K:24083970.194815762, M:-159076.07467168896 + (212394.4107494921 - 71383.4688524555)},
+};
+const $ = id => document.getElementById(id);
+let start = 1970;
+
+// ---- the model (same as rate_v1 / rate_v2 / euler / at_times in calabarzon_model.py)
+const rateV1 = (N, p) => (p.b - p.d) * N;
+const rateV2 = (N, p) => p.r * N * (1 - N / p.K) + p.M;
+function euler(rate, N0, p, tEnd, dt) {
+  const n = Math.ceil(tEnd / dt), t = [], N = [N0];
+  for (let k = 0; k <= n; k++) t.push(k * (n * dt) / n);
+  for (let k = 0; k < n; k++) N.push(Math.max(N[k] + dt * rate(N[k], p), 0));
+  return {t, N};
+}
+function interp(x, xs, ys) {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) if (x <= xs[i]) { const f = (x - xs[i-1]) / (xs[i] - xs[i-1]); return ys[i-1] + f * (ys[i] - ys[i-1]); }
+  return ys[ys.length - 1];
+}
+const fmt = v => Math.round(v).toLocaleString("en-US");
+const pct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+
+function params() { return {r:+$("r").value, K:+$("K").value, M:+$("M").value}; }
+function showVals() { const p = params(); $("rv").textContent = p.r.toFixed(4); $("Kv").textContent = fmt(p.K); $("Mv").textContent = (p.M>=0?"+":"") + fmt(p.M); }
+function load(name) { const p = SCEN[name]; $("r").value = p.r; $("K").value = p.K; $("M").value = p.M; showVals(); }
+
+function equilibrium(p) { const inside = 1 + 4 * p.M / (p.r * p.K); return inside < 0 ? null : (p.K / 2) * (1 + Math.sqrt(inside)); }
+
+// ---- chart
+const cv = $("chart"), cx = cv.getContext("2d");
+function axes(x0, x1, y0, y1) {
+  const W = cv.width, H = cv.height, L = 70, R = 20, T = 14, B = 34;
+  const px = x => L + (x - x0) / (x1 - x0) * (W - L - R), py = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  cx.clearRect(0, 0, W, H); cx.font = "13px Segoe UI"; cx.fillStyle = "#6b7394"; cx.strokeStyle = "#eef1f7";
+  for (let v = Math.ceil(y0 / 5e6) * 5e6; v <= y1; v += 5e6) { cx.beginPath(); cx.moveTo(L, py(v)); cx.lineTo(W - R, py(v)); cx.stroke(); cx.fillText((v / 1e6) + " M", 18, py(v) + 4); }
+  for (let x = Math.ceil(x0 / 10) * 10; x <= x1; x += 10) cx.fillText(x, px(x) - 14, H - 10);
+  window._ax = {px, py}; return {px, py};
+}
+function line(pts, color, {px, py}, w = 3) { cx.strokeStyle = color; cx.lineWidth = w; cx.beginPath(); pts.forEach(([x, y], i) => i ? cx.lineTo(px(x), py(y)) : cx.moveTo(px(x), py(y))); cx.stroke(); cx.lineWidth = 1; }
+function dots(pts, ax) { pts.forEach(([x, y, test]) => { cx.beginPath(); cx.arc(ax.px(x), ax.py(y), 5, 0, 7); cx.fillStyle = test ? "#fff" : "#141a33"; cx.fill(); cx.strokeStyle = "#141a33"; cx.lineWidth = 2; cx.stroke(); cx.lineWidth = 1; }); }
+
+// ---- run
+function prep() {
+  const p = params(), dt = +$("dt").value || 0.1;
+  const y0 = start === 1970 ? CENSUS[0][1] : CENSUS[10][1], N0 = start === 1970 ? CENSUS[0][2] : CENSUS[10][2];
+  const yEnd = start === 1970 ? 2024.6 : 2050;
+  const v1 = euler(rateV1, N0, {b: R1, d: 0}, yEnd - y0, dt), v2 = euler(rateV2, N0, p, yEnd - y0, dt);
+  const xs = v2.t.map(t => t + y0);
+  const ymax = Math.max(...v1.N, ...v2.N, 17e6) * 1.05;
+  return {p, dt, y0, N0, v1, v2, xs, ymax, x0: start === 1970 ? 1968 : 2023, x1: start === 1970 ? 2026 : 2051};
+}
+function drawAt(S, frac) {
+  const {xs, v1, v2} = S, steps = xs.length, upto = Math.max(1, Math.min(steps, Math.ceil(steps * frac)));
+  const ax = axes(S.x0, S.x1, start === 1970 ? 0 : 15e6, S.ymax);
+  if (start === 1970) {
+    const xb = ax.px(2010.33);
+    cx.fillStyle = "rgba(245,180,30,.09)"; cx.fillRect(xb, 14, ax.px(S.x1) - xb, cv.height - 48);
+    cx.strokeStyle = "#8a90a8"; cx.lineWidth = 1.5; cx.setLineDash([7, 6]); cx.beginPath(); cx.moveTo(xb, 14); cx.lineTo(xb, cv.height - 34); cx.stroke(); cx.setLineDash([]); cx.lineWidth = 1;
+    cx.fillStyle = "#8a5a00"; cx.fillText("2010: fitting ends, test years begin", xb + 10, 32);
+  }
+  const cpts = CENSUS.filter(c => c[1] <= xs[upto - 1] + 0.01 && (start === 1970 || c[0] === 2024)).map(c => [c[1], c[2], c[0] > 2010]);
+  if (start === 1970) line(xs.slice(0, upto).map((x, i) => [x, v1.N[i]]), "#2563eb", ax);
+  line(xs.slice(0, upto).map((x, i) => [x, v2.N[i]]), "#f97316", ax);
+  dots(cpts, ax);
+  $("s1").textContent = fmt(v2.N[upto - 1]);
+  $("k1").textContent = "V2 population, " + Math.floor(xs[upto - 1]);
+  if (upto >= steps) finish(S.p, S.dt, S.y0, S.N0, v1, v2, xs);
+  return upto >= steps;
+}
+function run() {
+  const S = prep(), frames = 150; let f = 0;
+  $("run").disabled = true;
+  (function tick() { f++; if (!drawAt(S, f / frames)) return requestAnimationFrame(tick); $("run").disabled = false; })();
+}
+function finish(p, dt, y0, N0, v1, v2, xs) {
+  const eq = equilibrium(p); $("s4").textContent = eq ? fmt(eq) : "none";
+  const T = $("table");
+  if (start === 1970) {
+    const rows = CENSUS.map(c => { const a = interp(c[1], xs, v1.N), b = interp(c[1], xs, v2.N); return [c[0], c[2], a, (a - c[2]) / c[2] * 100, b, (b - c[2]) / c[2] * 100]; });
+    const test = rows.filter(r => r[0] > 2010);
+    $("s2").textContent = (test.reduce((s, r) => s + Math.abs(r[5]), 0) / 3).toFixed(2) + "%";
+    $("s3").textContent = (test.reduce((s, r) => s + Math.abs(r[3]), 0) / 3).toFixed(2) + "%";
+    $("k1").textContent = "V2 population, 2024";
+    $("s1").textContent = fmt(rows[10][4]);
+    T.innerHTML = "<tr><th>Census</th><th>Count</th><th>V1</th><th>V1 error</th><th>V2</th><th>V2 error</th></tr>" +
+      rows.map(r => `<tr class="${r[0] > 2010 ? "test" : ""}"><td>${r[0]}</td><td>${fmt(r[1])}</td><td>${fmt(r[2])}</td><td>${pct(r[3])}</td><td>${fmt(r[4])}</td><td>${pct(r[5])}</td></tr>`).join("");
+  } else {
+    $("s2").textContent = "-"; $("s3").textContent = "-";
+    const at = y => interp(y, xs, v2.N);
+    $("k1").textContent = "V2 population, 2050"; $("s1").textContent = fmt(at(2050));
+    T.innerHTML = "<tr><th>Year</th><th>V2 projection (persons)</th></tr>" + [2030, 2040, 2050].map(y => `<tr><td>${y}</td><td>${fmt(at(y))}</td></tr>`).join("");
+  }
+}
+$("scenario").onchange = e => load(e.target.value);
+["r", "K", "M"].forEach(id => $(id).oninput = showVals);
+document.querySelectorAll("#start button").forEach(b => b.onclick = () => { document.querySelectorAll("#start button").forEach(x => x.classList.remove("on")); b.classList.add("on"); start = +b.dataset.v; });
+$("run").onclick = run;
+cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+load("census");
+axes(1968, 2026, 0, 22e6);
+// recording hook: simulator.html?p=0.4&hover=run&scroll=300 draws one exact frame (used to film the demo)
+const Q = new URLSearchParams(location.search);
+if (Q.has("start")) { start = +Q.get("start"); document.querySelectorAll("#start button").forEach(x => x.classList.toggle("on", +x.dataset.v === start)); }
+if (Q.has("p") && +Q.get("p") > 0) drawAt(prep(), +Q.get("p"));
+if (Q.get("hover") === "run") $("run").style.filter = "brightness(.88)";
+if (Q.get("down") === "run") $("run").style.filter = "brightness(.78)";
+if (Q.has("busy")) $("run").disabled = true;
+if (Q.has("scroll")) window.scrollTo(0, +Q.get("scroll"));
+if (Q.has("coords")) {   // page positions of things the demo pointer visits
+  const c = e => { const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; };
+  const cr = cv.getBoundingClientRect(), k = cr.width / cv.width, A = window._ax;
+  const at = (x, y) => [Math.round(cr.x + A.px(x) * k), Math.round(cr.y + A.py(y) * k)];
+  const out = {run: c($("run")), v2card: c($("s2")), v1card: c($("s3")), band: at(2017.5, 9e6), dash: at(2010.33, 7e6),
+    dot2000: at(CENSUS[6][1], CENSUS[6][2]), dot2015: at(CENSUS[8][1], CENSUS[8][2]), dot2020: at(CENSUS[9][1], CENSUS[9][2]),
+    v2_2024: at(CENSUS[10][1], 17097441), v1_2024: at(CENSUS[10][1], 20443537), v1_2021: at(2021, 18.9e6)};
+  const pre = document.createElement("pre"); pre.id = "coords"; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
+}
+</script>
+</body>
+</html>
